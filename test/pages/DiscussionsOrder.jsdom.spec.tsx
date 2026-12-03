@@ -222,6 +222,43 @@ describe('the order of the conversation list', () => {
     );
   });
 
+  it('shows a request received while the list is open first among the requests', async () => {
+    await renderList();
+    // The store sorted the new discussion before its status was known: it
+    // comes last in the store's order, and its status arrives afterwards.
+    const late = discussion('late', 0, {
+      isArchive: false,
+      direction: DiscussionDirection.RECEIVED,
+    });
+    await act(async () => {
+      useDiscussionStore.setState(state => ({
+        discussions: [...state.discussions, late],
+        contacts: [
+          ...state.contacts,
+          { ownerUserId: 'me', userId: 'late', name: 'Name of late' },
+        ] as never,
+      }));
+    });
+    await act(async () => {
+      useDiscussionStore.setState(state => ({
+        sessionsStatuses: new Map(state.sessionsStatuses).set(
+          'late',
+          SessionStatus.PeerRequested
+        ),
+      }));
+    });
+    const text = container.textContent ?? '';
+    const order = [
+      'list.sections.pending',
+      'Name of late',
+      'Name of asker',
+      'Name of asked',
+      'list.invitations_title',
+    ].map(m => text.indexOf(m));
+    expect(order.every(p => p >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
   it('still opens My Notes from its first row', async () => {
     await renderList();
     const title = Array.from(container.querySelectorAll('h3')).find(

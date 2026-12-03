@@ -126,6 +126,23 @@ export function useFilteredContacts(
 }
 
 /**
+ * The order of contact requests: received first, then sent, the newest
+ * activity first in each.
+ */
+function compareRequests(a: Discussion, b: Discussion): number {
+  const dirRank = (d: Discussion) =>
+    d.direction === DiscussionDirection.RECEIVED ? 0 : 1;
+  const dirDiff = dirRank(a) - dirRank(b);
+  if (dirDiff !== 0) return dirDiff;
+  const time = (d: Discussion) =>
+    d.lastMessageTimestamp?.getTime() ||
+    d.updatedAt?.getTime() ||
+    d.createdAt.getTime();
+  // Newer (larger) timestamps first.
+  return time(b) - time(a);
+}
+
+/**
  * Builds the virtualized item list from filtered discussions and contacts
  *
  * With `notesAndRequestsFirst` (the main list, filter "all", no search), My
@@ -224,26 +241,7 @@ export function useVirtualItems(
           );
         });
 
-        discussionsToShow.sort((a, b) => {
-          const dirRank = (d: Discussion) =>
-            d.direction === DiscussionDirection.RECEIVED ? 0 : 1;
-          const dirA = dirRank(a);
-          const dirB = dirRank(b);
-          if (dirA !== dirB) {
-            return dirA - dirB;
-          }
-          // Same direction - sort by activity time (newest first)
-          const timeA =
-            a.lastMessageTimestamp?.getTime() ||
-            a.updatedAt?.getTime() ||
-            a.createdAt.getTime();
-          const timeB =
-            b.lastMessageTimestamp?.getTime() ||
-            b.updatedAt?.getTime() ||
-            b.createdAt.getTime();
-          // Newer (larger) timestamps should come first
-          return timeB - timeA;
-        });
+        discussionsToShow.sort(compareRequests);
       } else if (filter === 'unread') {
         // Show only unread active discussions
         discussionsToShow = filteredDiscussions.filter(d => {
@@ -348,6 +346,12 @@ export function useVirtualItems(
           });
           list.forEach(discussion => pushRow(discussion, place));
         };
+
+        // Sorted here rather than kept in the store's order: the store sorts
+        // with the statuses it knew when it fetched, and a request whose
+        // status arrived later (a request received while the list is open)
+        // would stay last among them.
+        pendingDiscussions.sort(compareRequests);
 
         if (notesAndRequestsFirst) {
           // My Notes, without a header: the first row of the list.
