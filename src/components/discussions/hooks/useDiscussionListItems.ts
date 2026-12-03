@@ -15,11 +15,19 @@ import i18n from '../../../i18n';
 // Types
 // =============================================================================
 
+/**
+ * Where an item goes when My Notes and the contact requests open the list:
+ * above the other chats, outside the virtualized part (`DiscussionList`).
+ * Unset: in the virtualized part.
+ */
+export type ItemPlace = 'notes' | 'requests';
+
 export type HeaderItem = {
   type: 'header';
   /** i18n key (discussions namespace) — translated in the renderer. */
   labelKey: string;
   key: string;
+  place?: ItemPlace;
 };
 
 export type DiscussionItem = {
@@ -28,11 +36,14 @@ export type DiscussionItem = {
   contact: Contact;
   lastMessage: LastMessageInfo;
   isSelected: boolean;
+  place?: ItemPlace;
 };
 
 export type ContactItem = {
   type: 'contact';
   contact: Contact;
+  /** Search results only: always in the virtualized part. */
+  place?: never;
 };
 
 export type VirtualItem = HeaderItem | DiscussionItem | ContactItem;
@@ -116,6 +127,11 @@ export function useFilteredContacts(
 
 /**
  * Builds the virtualized item list from filtered discussions and contacts
+ *
+ * With `notesAndRequestsFirst` (the main list, filter "all", no search), My
+ * Notes comes first whatever its last activity and whether it is pinned,
+ * then the contact requests, and only then the pinned and the other
+ * discussions (product owner's order). Those first items carry a `place`.
  */
 export function useVirtualItems(
   filteredDiscussions: Discussion[],
@@ -124,7 +140,8 @@ export function useVirtualItems(
   lastMessages: Map<string, LastMessageInfo>,
   activeUserId: string | undefined,
   isSearching: boolean,
-  filter: DiscussionFilter = 'all'
+  filter: DiscussionFilter = 'all',
+  notesAndRequestsFirst = false
 ): VirtualItem[] {
   const sessionsStatuses = useDiscussionStore(s => s.sessionsStatuses);
   return useMemo(() => {
@@ -265,9 +282,18 @@ export function useVirtualItems(
         const pinnedDiscussions: Discussion[] = [];
         const pendingDiscussions: Discussion[] = [];
         const activeDiscussions: Discussion[] = [];
+        let notes: Discussion | undefined;
 
         // filteredDiscussions is already sorted by the store
         filteredDiscussions.forEach(discussion => {
+          // Taken out before the pinned ones: My Notes is shown once, first.
+          if (
+            notesAndRequestsFirst &&
+            discussion.contactUserId === SELF_CONTACT_ID
+          ) {
+            notes = discussion;
+            return;
+          }
           if (discussion.pinned) {
             pinnedDiscussions.push(discussion);
             return;
@@ -296,71 +322,43 @@ export function useVirtualItems(
           }
         });
 
-        // Add pinned section if any
-        if (pinnedDiscussions.length > 0) {
+        const pushRow = (discussion: Discussion, place?: ItemPlace) => {
+          const contact = getContactForDiscussion(discussion);
+          if (!contact) return;
+          items.push({
+            type: 'discussion',
+            discussion,
+            contact,
+            lastMessage: lastMessages.get(discussion.contactUserId),
+            isSelected: discussion.contactUserId === activeUserId,
+            ...(place ? { place } : {}),
+          });
+        };
+        const pushSection = (
+          name: 'pinned' | 'pending' | 'active',
+          list: Discussion[],
+          place?: ItemPlace
+        ) => {
+          if (list.length === 0) return;
           items.push({
             type: 'header',
-            labelKey: 'list.sections.pinned',
-            key: 'header-pinned',
+            labelKey: `list.sections.${name}`,
+            key: `header-${name}`,
+            ...(place ? { place } : {}),
           });
+          list.forEach(discussion => pushRow(discussion, place));
+        };
 
-          pinnedDiscussions.forEach(discussion => {
-            const contact = getContactForDiscussion(discussion);
-            if (contact) {
-              items.push({
-                type: 'discussion',
-                discussion,
-                contact,
-                lastMessage: lastMessages.get(discussion.contactUserId),
-                isSelected: discussion.contactUserId === activeUserId,
-              });
-            }
-          });
+        if (notesAndRequestsFirst) {
+          // My Notes, without a header: the first row of the list.
+          if (notes) pushRow(notes, 'notes');
+          pushSection('pending', pendingDiscussions, 'requests');
+          pushSection('pinned', pinnedDiscussions);
+        } else {
+          pushSection('pinned', pinnedDiscussions);
+          pushSection('pending', pendingDiscussions);
         }
-
-        // Add pending section if any
-        if (pendingDiscussions.length > 0) {
-          items.push({
-            type: 'header',
-            labelKey: 'list.sections.pending',
-            key: 'header-pending',
-          });
-
-          pendingDiscussions.forEach(discussion => {
-            const contact = getContactForDiscussion(discussion);
-            if (contact) {
-              items.push({
-                type: 'discussion',
-                discussion,
-                contact,
-                lastMessage: lastMessages.get(discussion.contactUserId),
-                isSelected: discussion.contactUserId === activeUserId,
-              });
-            }
-          });
-        }
-
-        // Add active section
-        if (activeDiscussions.length > 0) {
-          items.push({
-            type: 'header',
-            labelKey: 'list.sections.active',
-            key: 'header-active',
-          });
-
-          activeDiscussions.forEach(discussion => {
-            const contact = getContactForDiscussion(discussion);
-            if (contact) {
-              items.push({
-                type: 'discussion',
-                discussion,
-                contact,
-                lastMessage: lastMessages.get(discussion.contactUserId),
-                isSelected: discussion.contactUserId === activeUserId,
-              });
-            }
-          });
-        }
+        pushSection('active', activeDiscussions);
       }
 
       // For 'pending' and 'unread' filters, show discussions directly without headers
@@ -388,5 +386,6 @@ export function useVirtualItems(
     isSearching,
     filter,
     sessionsStatuses,
+    notesAndRequestsFirst,
   ]);
 }

@@ -55,6 +55,15 @@ interface DiscussionListProps {
    * false when archived current chats are shown above it.
    */
   showEmpty?: boolean;
+  /**
+   * The main list's order (filter "all", no search): My Notes first, then
+   * `afterNotes`, then the contact requests, then `afterRequests`, then the
+   * pinned and the other discussions. Elsewhere `afterNotes` and
+   * `afterRequests` come first, above the discussions.
+   */
+  notesAndRequestsFirst?: boolean;
+  afterNotes?: React.ReactNode;
+  afterRequests?: React.ReactNode;
 }
 
 // =============================================================================
@@ -112,6 +121,9 @@ const DiscussionList: React.FC<DiscussionListProps> = ({
   scrollParent,
   filter = 'all',
   showEmpty = true,
+  notesAndRequestsFirst = false,
+  afterNotes,
+  afterRequests,
 }) => {
   const { t } = useTranslation('discussions');
   const gossip = useGossipSdk();
@@ -190,8 +202,17 @@ const DiscussionList: React.FC<DiscussionListProps> = ({
     lastMessages,
     activeUserId,
     isSearching,
-    filter === 'archived' ? 'all' : filter
+    filter === 'archived' ? 'all' : filter,
+    notesAndRequestsFirst
   );
+  // My Notes and the requests sit above other rows that are not virtualized
+  // (the archived chats row, the invitations and the current chats), so they
+  // are not virtualized either: one virtualized list can only hold rows that
+  // follow each other. They are few; the earlier chats, which can be many,
+  // stay virtualized below.
+  const notesItems = virtualItems.filter(item => item.place === 'notes');
+  const requestItems = virtualItems.filter(item => item.place === 'requests');
+  const restItems = virtualItems.filter(item => !item.place);
 
   // Check for empty state
   const hasNoResults = virtualItems.length === 0;
@@ -347,46 +368,58 @@ const DiscussionList: React.FC<DiscussionListProps> = ({
     ]
   );
 
+  const itemKey = (item: (typeof virtualItems)[number]) =>
+    item.type === 'header'
+      ? item.key
+      : item.type === 'contact'
+        ? item.contact.userId
+        : item.discussion.contactUserId;
+  const renderPlain = (items: typeof virtualItems) =>
+    items.map(item => <div key={itemKey(item)}>{renderItem(item)}</div>);
+
   // Empty states
   if (hasNoResults) {
+    let empty: React.ReactNode;
     if (filter === 'archived') {
-      if (!showEmpty) return null;
-      return (
+      empty = showEmpty ? (
         <div className="py-8 text-center">
           <p className="text-sm text-muted-foreground">{t('archived.empty')}</p>
         </div>
-      );
-    }
-    if (isSearching) {
-      return (
+      ) : null;
+    } else if (isSearching) {
+      empty = (
         <div className="py-8 text-center">
           <p className="text-sm text-muted-foreground">
             {t('list.no_results')}
           </p>
         </div>
       );
+    } else {
+      empty = <EmptyDiscussions />;
     }
-    return <EmptyDiscussions />;
+    return (
+      <>
+        {afterNotes}
+        {afterRequests}
+        {empty}
+      </>
+    );
   }
 
   // Main render
   return (
     <>
+      {renderPlain(notesItems)}
+      {afterNotes}
+      {renderPlain(requestItems)}
+      {afterRequests}
       <div ref={setListStart} aria-hidden="true" />
       <Virtualizer
         scrollRef={scrollRef}
         bufferSize={200}
         startMargin={startMargin}
       >
-        {virtualItems.map(item => {
-          const key =
-            item.type === 'header'
-              ? item.key
-              : item.type === 'contact'
-                ? item.contact.userId
-                : item.discussion.contactUserId;
-          return <div key={key}>{renderItem(item)}</div>;
-        })}
+        {renderPlain(restItems)}
         <div className="h-20" aria-hidden="true" />
       </Virtualizer>
     </>
