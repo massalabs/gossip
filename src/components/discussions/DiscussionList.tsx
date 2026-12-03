@@ -1,10 +1,11 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Virtualizer } from 'virtua';
 import toast from 'react-hot-toast';
 
 import { useDiscussionList } from '../../hooks/useDiscussionList';
 import { useGossipSdk } from '../../hooks/useGossipSdk';
+import { useStartMargin } from '../../hooks/useStartMargin';
 import {
   DiscussionFilter,
   useDiscussionStore,
@@ -116,6 +117,10 @@ const DiscussionList: React.FC<DiscussionListProps> = ({
   const gossip = useGossipSdk();
   const scrollRef = useRef<HTMLElement | null>(null);
   scrollRef.current = scrollParent;
+  // The list shares its scroll container with the rows above it: virtua is
+  // told where it starts, or it mounts the wrong rows (`useStartMargin`).
+  const [listStart, setListStart] = useState<HTMLDivElement | null>(null);
+  const startMargin = useStartMargin(listStart, scrollParent);
 
   // Store selectors
   const allDiscussions = useDiscussionStore(s => s.discussions);
@@ -366,18 +371,25 @@ const DiscussionList: React.FC<DiscussionListProps> = ({
 
   // Main render
   return (
-    <Virtualizer scrollRef={scrollRef} bufferSize={200}>
-      {virtualItems.map(item => {
-        const key =
-          item.type === 'header'
-            ? item.key
-            : item.type === 'contact'
-              ? item.contact.userId
-              : item.discussion.contactUserId;
-        return <div key={key}>{renderItem(item)}</div>;
-      })}
-      <div className="h-20" aria-hidden="true" />
-    </Virtualizer>
+    <>
+      <div ref={setListStart} aria-hidden="true" />
+      <Virtualizer
+        scrollRef={scrollRef}
+        bufferSize={200}
+        startMargin={startMargin}
+      >
+        {virtualItems.map(item => {
+          const key =
+            item.type === 'header'
+              ? item.key
+              : item.type === 'contact'
+                ? item.contact.userId
+                : item.discussion.contactUserId;
+          return <div key={key}>{renderItem(item)}</div>;
+        })}
+        <div className="h-20" aria-hidden="true" />
+      </Virtualizer>
+    </>
   );
 };
 
