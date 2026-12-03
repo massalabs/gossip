@@ -15,6 +15,7 @@ import { useDiscussionStore } from '../../src/stores/discussionStore';
 import { useSdkStore } from '../../src/stores/sdkStore';
 import { useGroupStore } from '../../src/stores/groupStore';
 import { useAccountStore } from '../../src/stores/accountStore';
+import { useSelfMessageStore } from '../../src/stores/selfMessageStore';
 import { flush, makeFakeGroups, summary } from '../helpers/fakeGroups';
 import { click } from '../components/groups/render';
 
@@ -82,10 +83,11 @@ describe('the order of the conversation list', () => {
   let unmount: () => Promise<void> = async () => {};
   let container: HTMLDivElement;
 
+  let fake: ReturnType<typeof makeFakeGroups>;
+
   beforeEach(() => {
-    useSdkStore.setState({
-      sdk: makeFakeGroups().sdk as unknown as GossipSdk,
-    });
+    fake = makeFakeGroups();
+    useSdkStore.setState({ sdk: fake.sdk as unknown as GossipSdk });
     useAccountStore.setState({
       isLoading: false,
       userProfile: { userId: 'me', username: 'Me' } as never,
@@ -241,5 +243,30 @@ describe('the order of the conversation list', () => {
     useDiscussionStore.setState({ filter: 'unread' });
     await renderList();
     expect(count(NOTES)).toBe(0);
+  });
+
+  it("refreshes My Notes' row as soon as a note is sent", async () => {
+    Object.assign(fake.sdk, {
+      selfMessages: {
+        send: vi.fn(async (content: string) => ({
+          id: 7,
+          ownerUserId: 'me',
+          contactUserId: SELF_CONTACT_ID,
+          content,
+          timestamp: new Date(),
+        })),
+      },
+    });
+    await renderList();
+    const notesRow = () =>
+      Array.from(container.querySelectorAll('h3'))
+        .find(h => h.textContent === NOTES)
+        ?.closest('.rounded-2xl');
+    expect(notesRow()?.textContent).not.toContain('Buy milk');
+    await act(async () => {
+      await useSelfMessageStore.getState().sendMessage('Buy milk');
+    });
+    expect(notesRow()?.textContent).toContain('Buy milk');
+    useSelfMessageStore.getState().clearMessages();
   });
 });

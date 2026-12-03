@@ -8,6 +8,9 @@ import { createSelectors } from './utils/createSelectors';
 import { shownStatus } from '../utils/conversations';
 import { useAccountStore } from './accountStore';
 
+/** The last note of My Notes, as the list shows it. */
+export type NotesLastMessage = { content: string; timestamp: Date };
+
 /** `archived`: the archives the user moved out of the list (§5.12), on their own page. */
 export type DiscussionFilter = 'all' | 'unread' | 'pending' | 'archived';
 
@@ -20,6 +23,14 @@ interface DiscussionStoreState {
   cleanupFn: (() => void) | null;
   isInitializing: boolean;
   filter: DiscussionFilter;
+  /**
+   * The last note of My Notes, known once the notes were read in this
+   * session (`selfMessageStore`); null when there is none; undefined when
+   * not known yet. The SDK keeps no text of the notes on their discussion,
+   * only the time of the last one sent, and tells nothing when a note is
+   * sent, edited or deleted: the notes' store tells this store instead.
+   */
+  notesLastMessage: NotesLastMessage | null | undefined;
 
   init: () => void;
   cleanup: () => void;
@@ -27,6 +38,48 @@ interface DiscussionStoreState {
   isModalOpen: (discussionId: number) => boolean;
   setFilter: (filter: DiscussionFilter) => void;
   patchDiscussion: (discussionId: number, patch: Partial<Discussion>) => void;
+  /** Called by the notes' store whenever its notes change. */
+  setNotesLastMessage: (last: NotesLastMessage | null | undefined) => void;
+}
+
+/**
+ * The discussions and last messages with My Notes' last note applied, when
+ * it is known, the way the SDK fills them for another conversation.
+ */
+function withNotesLastMessage(
+  discussions: Discussion[],
+  lastMessages: Map<string, NotesLastMessage>,
+  last: NotesLastMessage | null | undefined
+): { discussions: Discussion[]; lastMessages: Map<string, NotesLastMessage> } {
+  const notes = discussions.find(d => d.contactUserId === SELF_CONTACT_ID);
+  const nextMessages = new Map(lastMessages);
+  if (last === undefined) {
+    // Not read yet in this session: the time of the last note sent, which
+    // the SDK keeps, without its text.
+    nextMessages.delete(SELF_CONTACT_ID);
+    if (notes?.lastMessageTimestamp)
+      nextMessages.set(SELF_CONTACT_ID, {
+        content: '',
+        timestamp: notes.lastMessageTimestamp,
+      });
+    return { discussions, lastMessages: nextMessages };
+  }
+  if (last) nextMessages.set(SELF_CONTACT_ID, last);
+  else nextMessages.delete(SELF_CONTACT_ID);
+  return {
+    discussions: notes
+      ? discussions.map(d =>
+          d === notes
+            ? {
+                ...d,
+                lastMessageTimestamp: last?.timestamp ?? null,
+                updatedAt: last?.timestamp ?? d.updatedAt,
+              }
+            : d
+        )
+      : discussions,
+    lastMessages: nextMessages,
+  };
 }
 
 const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
@@ -38,6 +91,7 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
   cleanupFn: null,
   isInitializing: false,
   filter: 'all',
+  notesLastMessage: undefined,
 
   init: () => {
     const ownerUserId = useAccountStore.getState().userProfile?.userId;
@@ -157,8 +211,11 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
         });
 
         set({
-          discussions: sortedDiscussions,
-          lastMessages: messagesMap,
+          ...withNotesLastMessage(
+            sortedDiscussions,
+            messagesMap,
+            get().notesLastMessage
+          ),
           contacts: contactsList,
         });
       } catch (error) {
@@ -194,6 +251,7 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
       discussions: [],
       contacts: [],
       lastMessages: new Map(),
+      notesLastMessage: undefined,
     });
   },
 
@@ -225,6 +283,13 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
       discussions: state.discussions.map(d =>
         d.id === discussionId ? { ...d, ...patch } : d
       ),
+    }));
+  },
+
+  setNotesLastMessage: last => {
+    set(state => ({
+      notesLastMessage: last,
+      ...withNotesLastMessage(state.discussions, state.lastMessages, last),
     }));
   },
 }));

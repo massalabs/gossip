@@ -9,6 +9,7 @@ import {
 import { createSelectors } from './utils/createSelectors';
 import { getSdk } from './sdkStore';
 import { useAccountStore } from './accountStore';
+import { useDiscussionStore } from './discussionStore';
 import {
   groupReactions,
   addOptimisticReaction,
@@ -23,6 +24,8 @@ interface SelfMessageStore {
   messages: Message[];
   reactions: ReactionsMap;
   isLoading: boolean;
+  /** All the notes were read (`loadMessages`), not only those sent since. */
+  loaded: boolean;
   loadMessages: () => Promise<void>;
   loadReactions: () => Promise<void>;
   sendMessage: (content: string) => Promise<void>;
@@ -33,10 +36,22 @@ interface SelfMessageStore {
   clearMessages: () => void;
 }
 
+/** The latest of `messages`, as the list shows it; null when there is none. */
+function lastNote(
+  messages: Message[]
+): { content: string; timestamp: Date } | null {
+  let last: Message | null = null;
+  for (const m of messages) {
+    if (!last || m.timestamp.getTime() >= last.timestamp.getTime()) last = m;
+  }
+  return last ? { content: last.content, timestamp: last.timestamp } : null;
+}
+
 const useSelfMessageStoreBase = create<SelfMessageStore>((set, get) => ({
   messages: [],
   reactions: new Map(),
   isLoading: false,
+  loaded: false,
 
   loadMessages: async () => {
     const sdk = getSdk();
@@ -49,7 +64,7 @@ const useSelfMessageStoreBase = create<SelfMessageStore>((set, get) => ({
       // send isn't wiped by this load.
       set(state => {
         const optimistic = state.messages.filter(m => m.id == null);
-        return { messages: [...messages, ...optimistic] };
+        return { messages: [...messages, ...optimistic], loaded: true };
       });
     } catch (error) {
       logger.error('Failed to load self messages', error);
@@ -241,8 +256,22 @@ const useSelfMessageStoreBase = create<SelfMessageStore>((set, get) => ({
   },
 
   clearMessages: () => {
-    set({ messages: [], reactions: new Map() });
+    set({ messages: [], reactions: new Map(), loaded: false });
   },
 }));
+
+// The list's My Notes row follows the notes as they change, sent, edited or
+// deleted, optimistic or not, the way a conversation's row follows its
+// messages: the SDK sends no event for the notes. Before the notes are read,
+// a note sent is still the last one, but no note known does not mean none:
+// the list then keeps to what the SDK keeps (on locking or importing an
+// account too, which clears the notes).
+useSelfMessageStoreBase.subscribe((state, prev) => {
+  if (state.messages === prev.messages) return;
+  const last = lastNote(state.messages);
+  useDiscussionStore
+    .getState()
+    .setNotesLastMessage(last ?? (state.loaded ? null : undefined));
+});
 
 export const useSelfMessageStore = createSelectors(useSelfMessageStoreBase);
