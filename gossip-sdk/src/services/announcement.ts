@@ -20,7 +20,7 @@ import {
 } from '../api/messageProtocol/index.js';
 import { UserPublicKeys, SessionStatus } from '../wasm/bindings.js';
 import { SessionModule, sessionStatusToString } from '../wasm/session.js';
-import { Logger } from '../utils/logs.js';
+import { Logger, isLogEnabled } from '../utils/logs.js';
 import { BulletinItem } from '../api/messageProtocol/types.js';
 import { SdkConfig, defaultSdkConfig } from '../config/sdk.js';
 import { decodeAnnouncementPayload } from '../utils/announcementPayload.js';
@@ -950,7 +950,10 @@ export class AnnouncementService {
         this.session.userIdEncoded,
         contactUserId
       );
-      log.info('created new contact', { contactUserId, name });
+      // Guarded: sensitive arguments, see `isLogEnabled`.
+      if (isLogEnabled('info')) {
+        log.info('created new contact', { contactUserId, name });
+      }
     } else if (
       asksContact &&
       (contact!.connection === 'automatic' || contact!.connection === 'added')

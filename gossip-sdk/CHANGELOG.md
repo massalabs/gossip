@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1
+
+0.4.0 was never published on npm. This is the first published version of the
+0.4 series.
+
+### Fixes
+
+- With logging off, no log call receives a secret, a message text, a contact
+  name or a full seeker any more. Thirteen calls built or passed such a value
+  before checking whether anything would be recorded. They are now guarded.
+
+### Additions
+
+- `isLogEnabled(level)` in `utils/logs.js`: true when a line of this level would
+  reach a sink.
+
 ## 0.4.0
 
 ### Breaking changes

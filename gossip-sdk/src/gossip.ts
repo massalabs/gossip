@@ -1628,19 +1628,25 @@ class GossipSdk {
         this._queries = new Queries(conn);
         this._profile = this.createProfileService(this._queries);
       }
-      dlog(
-        'storage',
-        'storage.create',
-        { slot },
-        { lvl: 'info', dur: since(started), s: { password } }
-      );
+      // Guarded: the password is not passed to the call without a sink.
+      if (debugLogEnabled()) {
+        dlog(
+          'storage',
+          'storage.create',
+          { slot },
+          { lvl: 'info', dur: since(started), s: { password } }
+        );
+      }
     } catch (error) {
-      dlog(
-        'storage',
-        'storage.create.failed',
-        { slot, ...errFields(error) },
-        { lvl: 'error', dur: since(started), s: { password } }
-      );
+      // Guarded: the password is not passed to the call without a sink.
+      if (debugLogEnabled()) {
+        dlog(
+          'storage',
+          'storage.create.failed',
+          { slot, ...errFields(error) },
+          { lvl: 'error', dur: since(started), s: { password } }
+        );
+      }
       throw error;
     } finally {
       releaseLifecycle();
@@ -1669,19 +1675,25 @@ class GossipSdk {
         this._queries = new Queries(conn);
         this._profile = this.createProfileService(this._queries);
       }
-      dlog(
-        'storage',
-        'storage.unlock',
-        { ok },
-        { lvl: 'info', dur: since(started), s: { password } }
-      );
+      // Guarded: the password is not passed to the call without a sink.
+      if (debugLogEnabled()) {
+        dlog(
+          'storage',
+          'storage.unlock',
+          { ok },
+          { lvl: 'info', dur: since(started), s: { password } }
+        );
+      }
       return ok;
     } catch (error) {
-      dlog('storage', 'storage.unlock.failed', errFields(error), {
-        lvl: 'error',
-        dur: since(started),
-        s: { password },
-      });
+      // Guarded: the password is not passed to the call without a sink.
+      if (debugLogEnabled()) {
+        dlog('storage', 'storage.unlock.failed', errFields(error), {
+          lvl: 'error',
+          dur: since(started),
+          s: { password },
+        });
+      }
       throw error;
     } finally {
       releaseLifecycle();
