@@ -27,7 +27,7 @@ import {
 import { UserPublicKeys, SessionStatus } from '../wasm/bindings.js';
 import { AnnouncementService } from './announcement.js';
 import { SessionModule } from '../wasm/session.js';
-import { Logger } from '../utils/logs.js';
+import { Logger, isLogEnabled } from '../utils/logs.js';
 import { RefreshService } from './refresh.js';
 import type { AuthService } from './auth.js';
 import { Result } from '../utils/type.js';
@@ -164,9 +164,12 @@ export class DiscussionService {
     try {
       const userId = this.session.userIdEncoded;
 
-      log.info(
-        `${userId} is establishing session with contact ${contact.name}`
-      );
+      // Guarded: sensitive arguments, see `isLogEnabled`.
+      if (isLogEnabled('info')) {
+        log.info(
+          `${userId} is establishing session with contact ${contact.name}`
+        );
+      }
       let discussionId: number;
       if (existing?.id !== undefined) {
         discussionId = existing.id;

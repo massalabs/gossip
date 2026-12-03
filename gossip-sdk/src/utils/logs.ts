@@ -40,6 +40,15 @@ function shouldLog(level: LogLevel): boolean {
   return config.enabled && LEVEL_RANK[level] >= LEVEL_RANK[config.minLevel];
 }
 
+/**
+ * True when a line of this level would reach a sink. A call whose arguments
+ * hold a secret, a message text, a name or a full seeker checks this first, so
+ * that nothing sensitive is built or passed while logging is off.
+ */
+export function isLogEnabled(level: LogLevel): boolean {
+  return shouldLog(level) && sinks.length > 0;
+}
+
 function emit(level: LogLevel, args: readonly unknown[]): void {
   if (!shouldLog(level)) return;
 
