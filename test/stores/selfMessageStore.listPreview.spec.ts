@@ -88,6 +88,11 @@ beforeEach(() => {
     discussions: [notesDiscussion],
     lastMessages: new Map(),
     notesLastMessage: undefined,
+    // As a fetch of the list leaves it: the SDK's own values for My Notes.
+    notesSaved: {
+      lastMessageTimestamp: notesDiscussion.lastMessageTimestamp,
+      updatedAt: notesDiscussion.updatedAt,
+    },
   });
   useSelfMessageStore.setState({
     messages: [],
@@ -139,6 +144,20 @@ describe("the list's My Notes row follows the notes", () => {
     await useSelfMessageStore.getState().deleteMessage(1);
     expect(notesRow().last).toBeUndefined();
     expect(notesRow().discussion?.lastMessageTimestamp).toBeNull();
+  });
+
+  it('goes back to the time the SDK keeps when a note fails to send before the notes were read', async () => {
+    mockSdk.selfMessages.send.mockRejectedValueOnce(new Error('no'));
+    const sending = useSelfMessageStore.getState().sendMessage('lost');
+    // While it is being sent, the row shows the new note.
+    expect(notesRow().last?.content).toBe('lost');
+    expect(notesRow().discussion?.lastMessageTimestamp).not.toEqual(at(1));
+    await sending;
+    // Not stored: the row shows the last stored note's time again, not the
+    // failed note's.
+    expect(notesRow().last).toEqual({ content: '', timestamp: at(1) });
+    expect(notesRow().discussion?.lastMessageTimestamp).toEqual(at(1));
+    expect(notesRow().discussion?.updatedAt).toEqual(at(1));
   });
 
   it('keeps to the time the SDK keeps once the notes are cleared', async () => {

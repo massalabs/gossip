@@ -31,6 +31,14 @@ interface DiscussionStoreState {
    * sent, edited or deleted: the notes' store tells this store instead.
    */
   notesLastMessage: NotesLastMessage | null | undefined;
+  /**
+   * What the SDK itself saves on the My Notes discussion, from the last
+   * fetch. `notesLastMessage` is written over the row of the list, so the
+   * SDK's own values are kept here to return to them when the last note is
+   * not known any more (a first note whose sending failed, before the notes
+   * were read): otherwise the row would keep the time of that failed note.
+   */
+  notesSaved: NotesSaved | undefined;
 
   init: () => void;
   cleanup: () => void;
@@ -42,6 +50,9 @@ interface DiscussionStoreState {
   setNotesLastMessage: (last: NotesLastMessage | null | undefined) => void;
 }
 
+/** The fields of the My Notes discussion that the last note is written over. */
+type NotesSaved = Pick<Discussion, 'lastMessageTimestamp' | 'updatedAt'>;
+
 /**
  * The discussions and last messages with My Notes' last note applied, when
  * it is known, the way the SDK fills them for another conversation.
@@ -49,20 +60,28 @@ interface DiscussionStoreState {
 function withNotesLastMessage(
   discussions: Discussion[],
   lastMessages: Map<string, NotesLastMessage>,
-  last: NotesLastMessage | null | undefined
+  last: NotesLastMessage | null | undefined,
+  saved: NotesSaved | undefined
 ): { discussions: Discussion[]; lastMessages: Map<string, NotesLastMessage> } {
   const notes = discussions.find(d => d.contactUserId === SELF_CONTACT_ID);
   const nextMessages = new Map(lastMessages);
   if (last === undefined) {
     // Not read yet in this session: the time of the last note sent, which
-    // the SDK keeps, without its text.
+    // the SDK keeps, without its text. The row goes back to the SDK's own
+    // values, in case a note that was never stored was shown on it.
+    const savedTime = saved
+      ? saved.lastMessageTimestamp
+      : (notes?.lastMessageTimestamp ?? null);
     nextMessages.delete(SELF_CONTACT_ID);
-    if (notes?.lastMessageTimestamp)
-      nextMessages.set(SELF_CONTACT_ID, {
-        content: '',
-        timestamp: notes.lastMessageTimestamp,
-      });
-    return { discussions, lastMessages: nextMessages };
+    if (savedTime)
+      nextMessages.set(SELF_CONTACT_ID, { content: '', timestamp: savedTime });
+    return {
+      discussions:
+        notes && saved
+          ? discussions.map(d => (d === notes ? { ...d, ...saved } : d))
+          : discussions,
+      lastMessages: nextMessages,
+    };
   }
   if (last) nextMessages.set(SELF_CONTACT_ID, last);
   else nextMessages.delete(SELF_CONTACT_ID);
@@ -92,6 +111,7 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
   isInitializing: false,
   filter: 'all',
   notesLastMessage: undefined,
+  notesSaved: undefined,
 
   init: () => {
     const ownerUserId = useAccountStore.getState().userProfile?.userId;
@@ -210,12 +230,23 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
           }
         });
 
+        // Fresh from the SDK: its own values for My Notes, before the last
+        // note known here is written over them.
+        const notesRow = sortedDiscussions.find(
+          d => d.contactUserId === SELF_CONTACT_ID
+        );
+        const notesSaved = notesRow && {
+          lastMessageTimestamp: notesRow.lastMessageTimestamp,
+          updatedAt: notesRow.updatedAt,
+        };
         set({
           ...withNotesLastMessage(
             sortedDiscussions,
             messagesMap,
-            get().notesLastMessage
+            get().notesLastMessage,
+            notesSaved
           ),
+          notesSaved,
           contacts: contactsList,
         });
       } catch (error) {
@@ -252,6 +283,7 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
       contacts: [],
       lastMessages: new Map(),
       notesLastMessage: undefined,
+      notesSaved: undefined,
     });
   },
 
@@ -289,7 +321,12 @@ const useDiscussionStoreBase = create<DiscussionStoreState>((set, get) => ({
   setNotesLastMessage: last => {
     set(state => ({
       notesLastMessage: last,
-      ...withNotesLastMessage(state.discussions, state.lastMessages, last),
+      ...withNotesLastMessage(
+        state.discussions,
+        state.lastMessages,
+        last,
+        state.notesSaved
+      ),
     }));
   },
 }));
