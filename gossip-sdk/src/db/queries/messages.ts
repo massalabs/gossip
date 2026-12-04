@@ -5,6 +5,7 @@ import {
   sql,
   inArray,
   asc,
+  desc,
   ne,
   lt,
   gte,
@@ -199,6 +200,31 @@ export class MessageQueries {
           eq(schema.messages.contactUserId, contactUserId)
         )
       );
+  }
+
+  /**
+   * The newest text message of one owner with one contact. Filtered by owner:
+   * without secure storage several accounts share this table, and the contact
+   * id of My Notes is the same for all of them.
+   */
+  async getLastTextByOwnerAndContact(
+    ownerUserId: string,
+    contactUserId: string,
+    tx?: GossipSqliteTx
+  ): Promise<MessageRow | undefined> {
+    return (tx ?? this.conn.db)
+      .select()
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.ownerUserId, ownerUserId),
+          eq(schema.messages.contactUserId, contactUserId),
+          eq(schema.messages.type, MessageType.TEXT)
+        )
+      )
+      .orderBy(desc(schema.messages.timestamp), desc(schema.messages.id))
+      .limit(1)
+      .get();
   }
 
   async deleteById(id: number, tx?: GossipSqliteTx): Promise<void> {

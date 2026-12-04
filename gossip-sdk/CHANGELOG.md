@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+
+### Fixes
+
+- `selfMessages.deleteMessage()` now also corrects what the discussion row of
+  My Notes saves about the last note (`lastMessageId`, `lastMessageTimestamp`):
+  it becomes the newest note that remains, or nothing when none remains.
+  Before, the row kept the time of the deleted note. The note, its reactions
+  and this row now change in one transaction.
+
 ## 0.4.1
 
 0.4.0 was never published on npm. This is the first published version of the

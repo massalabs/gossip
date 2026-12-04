@@ -1,4 +1,5 @@
 import { Queries } from '../db/queries/index.js';
+import type { GossipSqliteTx } from '../db/sqlite.js';
 import type { EncryptionKey } from '../wasm/encryption.js';
 import {
   decryptAead,
@@ -238,6 +239,45 @@ export class SelfMessageService {
     });
   }
 
+  /**
+   * Sets what the discussion row saves about the last note (its id and its
+   * time) from the notes that remain, or clears it when none remains. Called
+   * after a note is removed: otherwise the row keeps the time of a note that
+   * no longer exists, which the list shows again after a restart and which
+   * stays in the database as a trace of the removed note.
+   */
+  private async refreshLastNote(tx: GossipSqliteTx): Promise<void> {
+    const discussion = await this.queries.discussions.getByOwnerAndContact(
+      this.ownerUserId,
+      SELF_CONTACT_ID,
+      tx
+    );
+    if (discussion?.id == null) return;
+    const last = await this.queries.messages.getLastTextByOwnerAndContact(
+      this.ownerUserId,
+      SELF_CONTACT_ID,
+      tx
+    );
+    const lastId = last?.id ?? null;
+    const lastTime = last?.timestamp ?? null;
+    if (
+      discussion.lastMessageId === lastId &&
+      (discussion.lastMessageTimestamp?.getTime() ?? null) ===
+        (lastTime?.getTime() ?? null)
+    )
+      return;
+    await this.queries.discussions.updateById(
+      discussion.id,
+      {
+        lastMessageId: lastId,
+        // Never the text: a note's content is stored encrypted only.
+        lastMessageContent: null,
+        lastMessageTimestamp: lastTime,
+      },
+      tx
+    );
+  }
+
   async deleteMessage(id: number): Promise<void> {
     // Delete any reactions that reference this message via metadata.originalMessageId
     const reactions = await this.queries.messages.getReactionsByOwnerAndContact(
@@ -255,11 +295,15 @@ export class SelfMessageService {
       }
     });
 
-    for (const reaction of toDelete) {
-      await this.queries.messages.deleteById(reaction.id);
-    }
-
-    await this.queries.messages.deleteById(id);
+    // One transaction: the note, its reactions and the discussion's saved
+    // last note change together or not at all.
+    await this.queries.conn.withTransaction(async tx => {
+      for (const reaction of toDelete) {
+        await this.queries.messages.deleteById(reaction.id, tx);
+      }
+      await this.queries.messages.deleteById(id, tx);
+      await this.refreshLastNote(tx);
+    });
   }
 
   async sendReaction(

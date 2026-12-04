@@ -225,6 +225,71 @@ describe('SelfMessageService', () => {
     expect(reactions.find(r => r.id === reactionId)).toBeUndefined();
   });
 
+  it('deleteMessage sets the saved last note to the newest note that remains, and clears it when none does', async () => {
+    const queries = getTestQueries();
+    const owner = 'owner-self-delete-time';
+    const service = new SelfMessageService(
+      queries,
+      owner,
+      await generateEncryptionKey()
+    );
+    await service.ensureDiscussionExists();
+    const saved = async () => {
+      const row = await queries.discussions.getByOwnerAndContact(
+        owner,
+        SELF_CONTACT_ID
+      );
+      return {
+        id: row?.lastMessageId ?? null,
+        time: row?.lastMessageTimestamp?.getTime() ?? null,
+        content: row?.lastMessageContent ?? null,
+      };
+    };
+    const first = await service.send('first');
+    await new Promise(r => setTimeout(r, 5));
+    const second = await service.send('second');
+    await new Promise(r => setTimeout(r, 5));
+    const third = await service.send('third');
+    await service.sendReaction('👍', third.id as number);
+
+    // Another account in the same table, with a newer note: never used.
+    const other = new SelfMessageService(
+      queries,
+      'someone-else',
+      await generateEncryptionKey()
+    );
+    await other.ensureDiscussionExists();
+    await new Promise(r => setTimeout(r, 5));
+    await other.send('newer, of another account');
+
+    expect(await saved()).toEqual({
+      id: third.id,
+      time: third.timestamp.getTime(),
+      content: null,
+    });
+
+    // Not the newest: nothing changes.
+    await service.deleteMessage(first.id as number);
+    expect((await saved()).id).toBe(third.id);
+
+    // The newest, with its reaction: back to the note before.
+    await service.deleteMessage(third.id as number);
+    expect(await saved()).toEqual({
+      id: second.id,
+      time: second.timestamp.getTime(),
+      content: null,
+    });
+    expect(await service.getReactions()).toEqual([]);
+
+    // The last one: nothing is saved any more.
+    await service.deleteMessage(second.id as number);
+    expect(await saved()).toEqual({ id: null, time: null, content: null });
+    expect(await service.getMessages()).toEqual([]);
+    expect((await other.getMessages()).map(m => m.content)).toEqual([
+      'newer, of another account',
+    ]);
+  });
+
   it('skips messages that cannot be decrypted and still returns others', async () => {
     const queries = getTestQueries();
     const encKey = await generateEncryptionKey();
