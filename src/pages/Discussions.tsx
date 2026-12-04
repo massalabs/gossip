@@ -314,26 +314,37 @@ const Discussions: React.FC = () => {
       )}
       {/* Swipe left/right to change filter */}
       <div className="flex-1 min-h-0" {...swipeHandlers}>
-        {filter === 'all' && archivedCount > 0 && !searchQuery.trim() && (
-          <ArchivedChatsRow
-            count={archivedCount}
-            unread={archivedUnread}
-            onOpen={() => navigate(ROUTES.archivedChats())}
-          />
-        )}
-        {filter !== 'pending' && (
-          <GroupListSection
-            searchQuery={debouncedSearchQuery}
-            unreadOnly={filter === 'unread'}
-          />
-        )}
         {scrollContainer && (
+          // The product owner's order, with the filter "all" and no search:
+          // My Notes, the "Archived chats" row, the contact requests, the
+          // invitations to chats and the current chats, then the earlier
+          // chats. The list places the rows given here between its own.
           <DiscussionListPanel
             onSelect={handleSelectDiscussion}
             headerVariant="link"
             searchQuery={debouncedSearchQuery}
             scrollParent={scrollContainer}
             filter={filter}
+            notesAndRequestsFirst
+            afterNotes={
+              filter === 'all' &&
+              archivedCount > 0 &&
+              !searchQuery.trim() && (
+                <ArchivedChatsRow
+                  count={archivedCount}
+                  unread={archivedUnread}
+                  onOpen={() => navigate(ROUTES.archivedChats())}
+                />
+              )
+            }
+            afterRequests={
+              filter !== 'pending' && (
+                <GroupListSection
+                  searchQuery={debouncedSearchQuery}
+                  unreadOnly={filter === 'unread'}
+                />
+              )
+            }
           />
         )}
       </div>
