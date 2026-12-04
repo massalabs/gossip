@@ -215,7 +215,7 @@ describe('chat screens', () => {
       ).not.toBeNull();
     });
 
-    it('shows no "Archived chats" row when nothing is archived', async () => {
+    it('shows the "Archived chats" row, without a number, when nothing is archived', async () => {
       useDiscussionStore.setState({
         discussions: [archive('kept', false)] as never,
       });
@@ -226,6 +226,9 @@ describe('chat screens', () => {
       await act(flush);
       expect(
         r.container.querySelector('[data-testid="archived-chats-row"]')
+      ).not.toBeNull();
+      expect(
+        r.container.querySelector('[data-testid="archived-chats-count"]')
       ).toBeNull();
     });
 
