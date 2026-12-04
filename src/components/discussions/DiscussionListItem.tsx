@@ -257,11 +257,12 @@ const DiscussionListItem: React.FC<DiscussionListItemProps> = ({
                       : t('list_item.no_chat')}
                   </p>
                 ) : (
-                  discussion.contactUserId !== SELF_CONTACT_ID && (
-                    <p className="text-sm text-muted-foreground truncate">
-                      {lastMessage?.content || ''}
-                    </p>
-                  )
+                  // My Notes too: its last note, once the notes were read
+                  // in this session (the SDK keeps no text of them on the
+                  // discussion), as a conversation shows its last message.
+                  <p className="text-sm text-muted-foreground truncate">
+                    {lastMessage?.content || ''}
+                  </p>
                 )}
                 {discussion.unreadCount > 0 && (
                   <span className="inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-accent-soft-foreground bg-accent-soft rounded-full animate-badge-pop">
