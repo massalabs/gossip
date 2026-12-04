@@ -259,6 +259,30 @@ describe('the order of the conversation list', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
+  it('keeps the "Archived chats" row, without a number, when no chat is archived', async () => {
+    useDiscussionStore.setState({
+      discussions: useDiscussionStore
+        .getState()
+        .discussions.filter(d => !d.archived),
+    });
+    await renderList();
+    const row = container.querySelector('[data-testid="archived-chats-row"]');
+    expect(row).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="archived-chats-count"]')
+    ).toBeNull();
+    await click(row);
+    expect(container.querySelector('[data-testid="elsewhere"]')).not.toBeNull();
+  });
+
+  it('shows how many chats are archived on the row', async () => {
+    await renderList();
+    expect(
+      container.querySelector('[data-testid="archived-chats-count"]')
+        ?.textContent
+    ).toBe('1');
+  });
+
   it('still opens My Notes from its first row', async () => {
     await renderList();
     const title = Array.from(container.querySelectorAll('h3')).find(

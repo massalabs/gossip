@@ -11,7 +11,9 @@ interface ArchivedChatsRowProps {
 
 /**
  * The "Archived chats" row at the top of the list (Lucas's screen 03): it
- * leads to the archived list, which replaced the "Archived" filter.
+ * leads to the archived list, which replaced the "Archived" filter. It is
+ * shown with no archived chat too, without a number, so that the archived
+ * list can always be found.
  */
 const ArchivedChatsRow: React.FC<ArchivedChatsRowProps> = ({
   count,
@@ -38,7 +40,15 @@ const ArchivedChatsRow: React.FC<ArchivedChatsRowProps> = ({
           data-testid="archived-chats-unread"
         />
       )}
-      <span className="text-sm text-muted-foreground">{count}</span>
+      {/* No "0": the row is shown with no archived chat too. */}
+      {count > 0 && (
+        <span
+          className="text-sm text-muted-foreground"
+          data-testid="archived-chats-count"
+        >
+          {count}
+        </span>
+      )}
       <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
     </button>
   );

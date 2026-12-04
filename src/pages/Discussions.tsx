@@ -327,8 +327,10 @@ const Discussions: React.FC = () => {
             filter={filter}
             notesAndRequestsFirst
             afterNotes={
+              // Always there, also with no archived chat: the row is the only
+              // way to learn that chats can be archived and where they go.
+              // The archived page says "No archived chats" when it is empty.
               filter === 'all' &&
-              archivedCount > 0 &&
               !searchQuery.trim() && (
                 <ArchivedChatsRow
                   count={archivedCount}
