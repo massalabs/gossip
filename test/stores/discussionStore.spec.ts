@@ -10,6 +10,7 @@ import { useDiscussionStore } from '../../src/stores/discussionStore';
 import {
   Discussion,
   DiscussionDirection,
+  SELF_CONTACT_ID,
   SessionStatus,
 } from '@massalabs/gossip-sdk';
 import { useAccountStore } from '../../src/stores/accountStore';
@@ -363,5 +364,49 @@ describe('DiscussionStore', () => {
       'older-pinned',
       'unpinned',
     ]);
+  });
+
+  it("keeps My Notes' last note, known from the notes, when the list is fetched again", async () => {
+    const notes = {
+      ...defaultDiscussion,
+      id: 1,
+      ownerUserId,
+      contactUserId: SELF_CONTACT_ID,
+      weAccepted: true,
+      lastMessageTimestamp: new Date('2024-01-01'),
+    };
+    mockSdk.isSessionOpen = true;
+    mockSdk.discussions.list.mockResolvedValue([notes] as Discussion[]);
+
+    useDiscussionStore.getState().init();
+    await waitForPolling();
+    // The SDK keeps the time of the last note, not its text.
+    expect(
+      useDiscussionStore.getState().lastMessages.get(SELF_CONTACT_ID)
+    ).toEqual({ content: '', timestamp: new Date('2024-01-01') });
+
+    const last = { content: 'Buy milk', timestamp: new Date('2024-02-01') };
+    useDiscussionStore.getState().setNotesLastMessage(last);
+    expect(
+      useDiscussionStore.getState().lastMessages.get(SELF_CONTACT_ID)
+    ).toEqual(last);
+
+    // Another discussion changes: the list is fetched again.
+    // The handler of this store's init: the last one registered.
+    const handler = mockSdk.on.mock.calls
+      .filter(([event]) => event === 'discussionUpdated')
+      .at(-1)?.[1] as (() => void) | undefined;
+    expect(handler).toBeDefined();
+    handler!();
+    await waitForPolling();
+    expect(
+      useDiscussionStore.getState().lastMessages.get(SELF_CONTACT_ID)
+    ).toEqual(last);
+    expect(
+      useDiscussionStore
+        .getState()
+        .discussions.find(d => d.contactUserId === SELF_CONTACT_ID)
+        ?.lastMessageTimestamp
+    ).toEqual(last.timestamp);
   });
 });

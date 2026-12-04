@@ -34,7 +34,7 @@ import {
   sessionStatusToString,
   SessionMessageTooLargeError,
 } from '../wasm/session.js';
-import { Logger } from '../utils/logs.js';
+import { Logger, isLogEnabled } from '../utils/logs.js';
 import { SdkConfig, defaultSdkConfig } from '../config/sdk.js';
 import { NETWORK_RETENTION_MS } from '../config/protocol.js';
 import { SdkEventEmitter, SdkEventType } from '../core/SdkEventEmitter.js';
@@ -601,9 +601,12 @@ export class MessageService {
         const { acknowledgedSeekers } =
           await this.decryptMessages(encryptedMessages);
 
-        log.info('acknowledged seekers', {
-          acknowledgedSeekers: Array.from(acknowledgedSeekers),
-        });
+        // Guarded: sensitive arguments, see `isLogEnabled`.
+        if (isLogEnabled('info')) {
+          log.info('acknowledged seekers', {
+            acknowledgedSeekers: Array.from(acknowledgedSeekers),
+          });
+        }
         if (acknowledgedSeekers.size > 0 && debugLogEnabled()) {
           dlog('sessions', 'message.acknowledged', {
             count: acknowledgedSeekers.size,
@@ -849,10 +852,13 @@ export class MessageService {
         // Keep-alives only keep the session alive; every other type is
         // ignored.
       } catch (e) {
-        log.error('decryption failed', {
-          error: e instanceof Error ? e.message : 'Unknown error',
-          seeker: encodeToBase64(msg.seeker),
-        });
+        // Guarded: sensitive arguments, see `isLogEnabled`.
+        if (isLogEnabled('error')) {
+          log.error('decryption failed', {
+            error: e instanceof Error ? e.message : 'Unknown error',
+            seeker: encodeToBase64(msg.seeker),
+          });
+        }
         if (debugLogEnabled()) {
           dlog(
             'sessions',
@@ -1142,16 +1148,19 @@ export class MessageService {
         await this.queries.messages.getSendQueue(ownerUserId, contactUserId)
       ).map(rowToMessage);
 
-      log.debug('pending messages', {
-        pendingMessages: pendingMessages.map(msg => ({
-          id: msg.id,
-          status: msg.status,
-          timestamp: msg.timestamp,
-          content: msg.content,
-          type: msg.type,
-          direction: msg.direction,
-        })),
-      });
+      // Guarded: sensitive arguments, see `isLogEnabled`.
+      if (isLogEnabled('debug')) {
+        log.debug('pending messages', {
+          pendingMessages: pendingMessages.map(msg => ({
+            id: msg.id,
+            status: msg.status,
+            timestamp: msg.timestamp,
+            content: msg.content,
+            type: msg.type,
+            direction: msg.direction,
+          })),
+        });
+      }
 
       if (pendingMessages.length === 0) {
         return { success: true, data: 0 };
@@ -1384,13 +1393,16 @@ export class MessageService {
           //     throughput on rapid bursts.
           sentCount++;
           const freshMeshMetadata = this.meshOnlyMetadata(msg, freshOutcome);
-          log.debug('message sent (skipped READY)', {
-            messageId: msg.id,
-            status: MessageStatus.SENT,
-            content: msg.content,
-            type: msg.type,
-            direction: msg.direction,
-          });
+          // Guarded: sensitive arguments, see `isLogEnabled`.
+          if (isLogEnabled('debug')) {
+            log.debug('message sent (skipped READY)', {
+              messageId: msg.id,
+              status: MessageStatus.SENT,
+              content: msg.content,
+              type: msg.type,
+              direction: msg.direction,
+            });
+          }
           const isControlMessage = !!(msg.deleteOf || msg.editOf);
           if (!isControlMessage) {
             try {
@@ -1437,14 +1449,17 @@ export class MessageService {
         if (currentStatus === MessageStatus.READY) {
           const sendAt = whenToSend ?? new Date();
           if (sendAt.getTime() > Date.now()) {
-            log.debug('message not ready to send, skipping', {
-              messageId: msg.id,
-              status: currentStatus,
-              content: msg.content,
-              type: msg.type,
-              direction: msg.direction,
-              whenToSend: sendAt,
-            });
+            // Guarded: sensitive arguments, see `isLogEnabled`.
+            if (isLogEnabled('debug')) {
+              log.debug('message not ready to send, skipping', {
+                messageId: msg.id,
+                status: currentStatus,
+                content: msg.content,
+                type: msg.type,
+                direction: msg.direction,
+                whenToSend: sendAt,
+              });
+            }
             continue;
           }
 
@@ -1455,19 +1470,22 @@ export class MessageService {
               seeker: null,
               whenToSend: null,
             });
-            log.debug(
-              'message has no encryptedMessage or seeker, updated to WAITING_SESSION',
-              {
-                messageId: msg.id,
-                status: currentStatus,
-                content: msg.content,
-                type: msg.type,
-                direction: msg.direction,
-                whenToSend: whenToSend,
-                encryptedMessage: encryptedMessage,
-                seeker: seeker,
-              }
-            );
+            // Guarded: sensitive arguments, see `isLogEnabled`.
+            if (isLogEnabled('debug')) {
+              log.debug(
+                'message has no encryptedMessage or seeker, updated to WAITING_SESSION',
+                {
+                  messageId: msg.id,
+                  status: currentStatus,
+                  content: msg.content,
+                  type: msg.type,
+                  direction: msg.direction,
+                  whenToSend: whenToSend,
+                  encryptedMessage: encryptedMessage,
+                  seeker: seeker,
+                }
+              );
+            }
             continue;
           }
 
@@ -1521,13 +1539,16 @@ export class MessageService {
 
             if (sent) {
               sentCount++;
-              log.debug('message sent', {
-                messageId: msg.id,
-                status: MessageStatus.SENT,
-                content: msg.content,
-                type: msg.type,
-                direction: msg.direction,
-              });
+              // Guarded: sensitive arguments, see `isLogEnabled`.
+              if (isLogEnabled('debug')) {
+                log.debug('message sent', {
+                  messageId: msg.id,
+                  status: MessageStatus.SENT,
+                  content: msg.content,
+                  type: msg.type,
+                  direction: msg.direction,
+                });
+              }
               // Skip emitting MESSAGE_SENT for control messages (delete/edit).
               // These are internal transport details; the semantic optimistic
               // events already handle UI state.

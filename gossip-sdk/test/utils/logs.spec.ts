@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import {
   addLogSink,
   configureLogging,
+  isLogEnabled,
   logger,
   resetLoggingForTests,
   setLogSinks,
@@ -54,5 +55,22 @@ describe('shared logger', () => {
     logger.error('error');
 
     expect(levels).toEqual(['warn', 'error']);
+  });
+
+  it('reports a level as enabled only when a line would reach a sink', () => {
+    // Off by default: guarded calls must not build their arguments.
+    expect(isLogEnabled('error')).toBe(false);
+
+    configureLogging({ enabled: true, minLevel: 'warn' });
+    expect(isLogEnabled('error')).toBe(false);
+
+    setLogSinks([() => {}]);
+    expect(isLogEnabled('debug')).toBe(false);
+    expect(isLogEnabled('info')).toBe(false);
+    expect(isLogEnabled('warn')).toBe(true);
+    expect(isLogEnabled('error')).toBe(true);
+
+    configureLogging({ enabled: false });
+    expect(isLogEnabled('error')).toBe(false);
   });
 });
